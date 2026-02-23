@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HukukGPT | Yapay Zeka Hukuk Asistanı</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #1e3a8a; /* Koyu Hukuk Mavisi */
+            --bg-color: #f3f4f6;
+            --chat-bg: #ffffff;
+            --user-msg: #2563eb;
+            --bot-msg: #f9fafb;
+            --text-color: #1f2937;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 900px;
+            height: 90vh;
+            background: var(--chat-bg);
+            display: flex;
+            flex-direction: column;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        /* Header Kısmı */
+        .header {
+            padding: 20px;
+            background: var(--primary-color);
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .status { font-size: 0.8rem; opacity: 0.8; display: flex; align-items: center; }
+        .status-dot { height: 8px; width: 8px; background-color: #10b981; border-radius: 50%; margin-right: 6px; }
+
+        /* Mesaj Alanı */
+        #chat-box {
+            flex: 1;
+            padding: 25px;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+
+        .msg-wrapper { margin-bottom: 20px; display: flex; flex-direction: column; }
+        .msg { max-width: 80%; padding: 12px 18px; border-radius: 12px; font-size: 0.95rem; line-height: 1.6; }
+
+        .user-msg {
+            background-color: var(--user-msg);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 2px;
+        }
+
+        .bot-msg {
+            background-color: var(--bot-msg);
+            color: var(--text-color);
+            align-self: flex-start;
+            border-bottom-left-radius: 2px;
+            border: 1px solid #e5e7eb;
+            white-space: pre-wrap;
+        }
+
+        /* Giriş Alanı */
+        .input-area {
+            padding: 20px;
+            border-top: 1px solid #e5e7eb;
+            display: flex;
+            gap: 12px;
+        }
+
+        #userInput {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        #userInput:focus { border-color: var(--primary-color); }
+
+        button {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn-send { background-color: var(--primary-color); color: white; }
+        .btn-send:hover { background-color: #1e40af; }
+        .btn-clear { background-color: #ef4444; color: white; }
+        .btn-clear:hover { background-color: #dc2626; }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="header">
+        <div>
+            <h1>⚖️ HukukGPT</h1>
+            <div class="status">Üretim Modu Hazır</div>
+        </div>
+        <div class="status"><span class="status-dot"></span> Sistem Çevrimiçi</div>
+    </div>
+
+    <div id="chat-box"></div>
+
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="Hukuki sorunuzu buraya yazın..." autocomplete="off">
+        <button class="btn-send" onclick="sendMessage()">Gönder</button>
+        <button class="btn-clear" onclick="clearHistory()">Temizle</button>
+    </div>
+</div>
+
+<script>
+    let sessionId = localStorage.getItem("hukukgpt_session") || "sess_" + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem("hukukgpt_session", sessionId);
+
+    const chatBox = document.getElementById("chat-box");
+    const input = document.getElementById("userInput");
+
+    function addMessage(content, isUser) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "msg-wrapper";
+        const div = document.createElement("div");
+        div.className = `msg ${isUser ? 'user-msg' : 'bot-msg'}`;
+        div.textContent = content;
+        wrapper.appendChild(div);
+        chatBox.appendChild(wrapper);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return div;
+    }
+
+    async function sendMessage() {
+        const text = input.value.trim();
+        if (!text) return;
+
+        addMessage(text, true);
+        input.value = "";
+        const botDiv = addMessage("...", false);
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, session_id: sessionId })
+            });
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            botDiv.textContent = "";
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                botDiv.textContent += decoder.decode(value, { stream: true });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        } catch (e) { botDiv.textContent = "Hata: Sunucuya bağlanılamadı."; }
+    }
+
+    async function clearHistory() {
+        if (!confirm("Sohbet geçmişini silmek istiyor musunuz?")) return;
+        await fetch('/clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: sessionId })
+        });
+        chatBox.innerHTML = "";
+    }
+
+    input.addEventListener("keypress", (e) => { if(e.key === "Enter") sendMessage(); });
+</script>
+</body>
+</html>
